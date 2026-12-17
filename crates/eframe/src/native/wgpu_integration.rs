@@ -101,6 +101,10 @@ pub struct Viewport {
     ids: ViewportIdPair,
     class: ViewportClass,
     builder: ViewportBuilder,
+
+    /// The frame set by the last [`egui::ViewportCommand::WindowFrame`], which the painter finishes.
+    frame: Option<egui::WindowFrame>,
+
     deferred_commands: Vec<egui::viewport::ViewportCommand>,
     info: ViewportInfo,
     actions_requested: Vec<ActionRequested>,
@@ -356,6 +360,7 @@ impl<'app> WgpuWinitApp<'app> {
                 ids: ViewportIdPair::ROOT,
                 class: ViewportClass::Root,
                 builder,
+                frame: None,
                 deferred_commands: vec![],
                 info: viewport_info,
                 actions_requested: Default::default(),
@@ -848,6 +853,7 @@ impl WgpuWinitRunning<'_> {
                     true
                 }
             });
+            painter.set_viewport_frame(viewport_id, viewport.frame);
             let vsync_secs = painter.paint_and_update_textures(
                 viewport_id,
                 pixels_per_point,
@@ -1111,6 +1117,13 @@ impl Viewport {
     ) {
         self.deferred_commands.append(&mut commands);
 
+        // The last `WindowFrame` is the one in effect.
+        for command in &self.deferred_commands {
+            if let egui::ViewportCommand::WindowFrame(frame) = command {
+                self.frame = *frame;
+            }
+        }
+
         // Commands that touch IME now need the owning `State`, not just the window. Keep the
         // accumulated commands deferred until both exist.
         let (Some(window), Some(state)) = (self.window.as_ref(), self.egui_winit.as_mut()) else {
@@ -1327,6 +1340,7 @@ fn render_immediate_viewport(
     }
 
     let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
+    painter.set_viewport_frame(ids.this, viewport.frame);
     painter.paint_and_update_textures(
         ids.this,
         pixels_per_point,
@@ -1479,6 +1493,7 @@ fn initialize_or_update_viewport<'a>(
                 ids,
                 class,
                 builder,
+                frame: None,
                 deferred_commands: vec![],
                 info: Default::default(),
                 actions_requested: Vec::new(),

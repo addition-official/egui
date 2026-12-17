@@ -151,6 +151,9 @@ struct Viewport {
     gl_surface: Option<glutin::surface::Surface<glutin::surface::WindowSurface>>,
     window: Option<Arc<Window>>,
     egui_winit: Option<egui_winit::State>,
+
+    /// The frame set by the last [`egui::ViewportCommand::WindowFrame`], which the painter finishes.
+    frame: Option<egui::WindowFrame>,
 }
 
 impl Viewport {
@@ -177,6 +180,12 @@ impl Viewport {
             return;
         };
 
+        // The last `WindowFrame` is the one in effect.
+        for command in &self.deferred_commands {
+            if let egui::ViewportCommand::WindowFrame(frame) = command {
+                self.frame = *frame;
+            }
+        }
         egui_winit::process_viewport_commands(
             egui_ctx,
             &mut self.info,
@@ -907,6 +916,9 @@ impl GlowWinitRunning<'_> {
                 &clipped_primitives,
                 pending_deltas,
             );
+            if let Some(frame) = &viewport.frame {
+                painter.paint_window_frame(screen_size_in_pixels, pixels_per_point, frame);
+            }
 
             {
                 let mut screenshot_callbacks = Vec::new();
@@ -1334,6 +1346,7 @@ impl GlutinWindowContext {
                 gl_surface: None,
                 window: window.map(Arc::new),
                 egui_winit: None,
+                frame: None,
             },
         );
 
@@ -1688,6 +1701,7 @@ fn initialize_or_update_viewport<'a>(
                 window: None,
                 egui_winit: None,
                 gl_surface: None,
+                frame: None,
             })
         }
 
@@ -1886,6 +1900,11 @@ fn render_immediate_viewport(
         &clipped_primitives,
         &mut viewport.pending_delta,
     );
+    if let Some(frame) = &viewport.frame {
+        painter
+            .borrow_mut()
+            .paint_window_frame(screen_size_in_pixels, pixels_per_point, frame);
+    }
 
     {
         profiling::scope!("swap_buffers");
