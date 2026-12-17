@@ -193,6 +193,9 @@ struct Viewport {
     /// On Wayland, winit turns this into the surface's opaque region, which the compositor applies
     /// with the next surface commit: for us, the next buffer swap.
     transparent_hint: bool,
+
+    /// The frame set by the last [`egui::ViewportCommand::WindowFrame`], which the painter finishes.
+    frame: Option<egui::WindowFrame>,
 }
 
 impl Viewport {
@@ -233,6 +236,12 @@ impl Viewport {
         let commands = core::mem::take(&mut self.deferred_commands);
         if let Some(transparent) = last_transparent_command(&commands) {
             self.transparent_hint = transparent;
+        }
+        // The last `WindowFrame` is the one in effect.
+        for command in &commands {
+            if let egui::ViewportCommand::WindowFrame(frame) = command {
+                self.frame = *frame;
+            }
         }
         egui_winit::process_viewport_commands(
             egui_ctx,
@@ -1247,6 +1256,9 @@ impl GlowWinitRunning<'_> {
                 &clipped_primitives,
                 pending_delta,
             );
+            if let Some(frame) = &viewport.frame {
+                painter.paint_window_frame(screen_size_in_pixels, pixels_per_point, frame);
+            }
 
             {
                 let mut screenshot_callbacks = Vec::new();
@@ -1768,6 +1780,7 @@ impl GlutinWindowContext {
                 recreated_visible: None,
                 restore_geometry: None,
                 transparent_hint,
+                frame: None,
             },
         );
 
@@ -2388,6 +2401,7 @@ fn initialize_or_update_viewport<'a>(
                 recreated_visible: None,
                 restore_geometry: None,
                 transparent_hint: false,
+                frame: None,
             })
         }
 
@@ -2617,6 +2631,11 @@ fn render_immediate_viewport(
         &clipped_primitives,
         pending_delta,
     );
+    if let Some(frame) = &viewport.frame {
+        painter
+            .borrow_mut()
+            .paint_window_frame(screen_size_in_pixels, pixels_per_point, frame);
+    }
 
     // For windowless documents on Wayland, winit declares non-transparent windows fully opaque. This pass
     // cleared to transparent black and painted on top of that, so the buffer still has alpha
