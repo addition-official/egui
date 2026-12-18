@@ -180,11 +180,22 @@ impl Viewport {
             return;
         };
 
-        // The last `WindowFrame` is the one in effect.
+        // The last `WindowFrame` is the one in effect. Commands are applied after the pass is
+        // painted, so a frame that changes asks for a paint, which finishes it.
+        let frame = self.frame;
         for command in &self.deferred_commands {
             if let egui::ViewportCommand::WindowFrame(frame) = command {
                 self.frame = *frame;
             }
+        }
+        if self.frame != frame {
+            // An immediate viewport is painted by its parent's pass.
+            let painted_by = if self.class == ViewportClass::Immediate {
+                self.ids.parent
+            } else {
+                self.ids.this
+            };
+            egui_ctx.request_repaint_of(painted_by);
         }
         egui_winit::process_viewport_commands(
             egui_ctx,
