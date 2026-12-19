@@ -5,7 +5,9 @@ use core::ops::RangeInclusive;
 use emath::Align;
 use epaint::{
     CornerRadius, FontColorTransferFunction, Shadow, Stroke, TextOptions,
-    text::{FallbackAlign, FontTweak, FontVariationAxis, HintingTarget, SmoothHinting},
+    text::{
+        FallbackAlign, FontTweak, FontVariationAxis, HintingEngine, HintingTarget, SmoothHinting,
+    },
 };
 
 use crate::{
@@ -3174,6 +3176,7 @@ pub fn font_tweak_ui(ui: &mut Ui, tweak: &mut FontTweak, axes: &[FontVariationAx
                 y_offset,
                 hinting,
                 hinting_target,
+                hinting_engine,
                 coords,
                 thin_space_width,
                 tab_size,
@@ -3252,6 +3255,17 @@ pub fn font_tweak_ui(ui: &mut Ui, tweak: &mut FontTweak, axes: &[FontVariationAx
                          horizontally for crisper vertical stems on low-dpi screens.",
                     );
                 }
+            });
+            ui.end_row();
+
+            ui.label("hinting_engine").on_hover_text(
+                "Which hinter grid-fits the outlines. Only matters when hinting is enabled.",
+            );
+            ui.horizontal(|ui| {
+                ui.radio_value(hinting_engine, HintingEngine::FontInstructions, "font instructions")
+                    .on_hover_text("The font's own hinting instructions, or the automatic hinter if it has none.");
+                ui.radio_value(hinting_engine, HintingEngine::Automatic, "automatic")
+                    .on_hover_text("Always the automatic hinter: snaps stems and the x-height to pixels.");
             });
             ui.end_row();
 

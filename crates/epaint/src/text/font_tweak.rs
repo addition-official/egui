@@ -39,6 +39,13 @@ pub struct FontTweak {
     /// Has no effect when hinting is disabled (see [`Self::hinting`]).
     pub hinting_target: HintingTarget,
 
+    /// Which hinter grid-fits the glyph outlines when hinting is enabled.
+    ///
+    /// Has no effect when hinting is disabled (see [`Self::hinting`]).
+    ///
+    /// Default: [`HintingEngine::FontInstructions`].
+    pub hinting_engine: HintingEngine,
+
     /// Override the global sub-pixel binning setting for this specific font.
     ///
     /// `None` means use the global setting in [`TextOptions::subpixel_binning`](crate::text::TextOptions::subpixel_binning).
@@ -75,6 +82,7 @@ impl Default for FontTweak {
             y_offset: 0.0,
             hinting: None,
             hinting_target: HintingTarget::default(),
+            hinting_engine: HintingEngine::default(),
             subpixel_binning: None,
             coords: VariationCoords::default(),
             thin_space_width: 0.5,
@@ -172,6 +180,28 @@ impl From<HintingTarget> for skrifa::outline::Target {
             },
         }
     }
+}
+
+/// Which hinter grid-fits a font's glyph outlines, see [`FontTweak::hinting_engine`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+pub enum HintingEngine {
+    /// The font's own hinting instructions when it ships them (TrueType `fpgm`/`prep`,
+    /// or PostScript hints), and the automatic hinter otherwise.
+    ///
+    /// Many fonts' instructions only move points vertically, so their upright stems
+    /// keep landing between pixels. Maps to `skrifa`'s `Engine::AutoFallback`, the
+    /// rule `FreeType` uses by default.
+    #[default]
+    FontInstructions,
+
+    /// Always the automatic hinter, ignoring the font's own instructions.
+    ///
+    /// It analyses the outlines and snaps stems, the baseline and the x-height to
+    /// the pixel grid, like `FreeType`'s "slight" hinting style on Linux desktops.
+    /// Sharper at small sizes on low-dpi screens; glyph shapes, not advances, change.
+    /// Maps to `skrifa`'s `Engine::Auto`.
+    Automatic,
 }
 
 /// Tuning for [`HintingTarget::Smooth`], mirroring `skrifa`'s `Target::Smooth`.

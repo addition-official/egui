@@ -72,6 +72,23 @@ struct DependentFontData<'a> {
     outline_glyphs: skrifa::outline::OutlineGlyphCollection<'a>,
     metrics: skrifa::metrics::Metrics,
     hinting_instance: Option<skrifa::outline::HintingInstance>,
+
+    /// The hinter [`FontTweak::hinting_engine`] chose, with the automatic hinter's glyph styles
+    /// computed once per font rather than at each size change.
+    hinting_engine: skrifa::outline::Engine,
+}
+
+/// The `skrifa` engine for `engine`, with the automatic hinter's glyph styles computed for `glyphs`.
+fn hinting_engine(
+    engine: crate::text::HintingEngine,
+    glyphs: &skrifa::outline::OutlineGlyphCollection<'_>,
+) -> skrifa::outline::Engine {
+    match engine {
+        crate::text::HintingEngine::FontInstructions => skrifa::outline::Engine::AutoFallback,
+        crate::text::HintingEngine::Automatic => {
+            skrifa::outline::Engine::Auto(Some(skrifa::outline::GlyphStyles::new(glyphs)))
+        }
+    }
 }
 
 self_cell! {
@@ -152,8 +169,12 @@ impl FontCell {
                         || hinting_instance.location().coords() != location.coords()
                         || hinting_instance.target() != hinting_target
                     {
+                        let options = skrifa::outline::HintingOptions {
+                            engine: font_data.hinting_engine.clone(),
+                            target: hinting_target,
+                        };
                         hinting_instance
-                            .reconfigure(&font_data.outline_glyphs, size, location, hinting_target)
+                            .reconfigure(&font_data.outline_glyphs, size, location, options)
                             .ok()?;
                     }
                     let draw_settings =
@@ -402,6 +423,7 @@ impl FontFace {
                 skrifa::instance::LocationRef::default(),
             );
 
+            let hinting_engine = hinting_engine(tweak.hinting_engine, &glyphs);
             let hinting_enabled = tweak.hinting.unwrap_or(options.font_hinting);
             let hinting_instance = hinting_enabled
                 .then(|| {
@@ -436,6 +458,7 @@ impl FontFace {
                 outline_glyphs: glyphs,
                 metrics,
                 hinting_instance,
+                hinting_engine,
             })
         })?;
 

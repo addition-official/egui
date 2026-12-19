@@ -1055,6 +1055,81 @@ mod tests {
         );
     }
 
+    /// Lays out `text` in 13-point `family` at 100 %, with every face of the default fonts on
+    /// `engine`, and returns each pixel row of each glyph's atlas coverage, plus the share of inked
+    /// pixels that are (nearly) solid.
+    #[cfg(feature = "default_fonts")]
+    fn glyph_rows_with(
+        engine: crate::text::HintingEngine,
+        family: FontFamily,
+        text: &str,
+    ) -> (Vec<Vec<u8>>, f32) {
+        let mut definitions = FontDefinitions::default();
+        for data in definitions.font_data.values_mut() {
+            let mut font = (**data).clone();
+            font.tweak.hinting_engine = engine;
+            *data = Arc::new(font);
+        }
+        let options = TextOptions {
+            subpixel_binning: false,
+            ..TextOptions::default()
+        };
+        let mut fonts = Fonts::new(options, definitions);
+        let galley = fonts.with_pixels_per_point(1.0).layout_no_wrap(
+            text.to_owned(),
+            FontId::new(13.0, family),
+            Color32::WHITE,
+        );
+        let image = fonts.image();
+        let mut rows = Vec::new();
+        let (mut inked, mut solid) = (0, 0);
+        for glyph in galley.rows.iter().flat_map(|row| &row.glyphs) {
+            let [x0, y0] = glyph.uv_rect.min.map(usize::from);
+            let [x1, y1] = glyph.uv_rect.max.map(usize::from);
+            for y in y0..y1 {
+                let row: Vec<u8> = (x0..x1)
+                    .map(|x| image.pixels[y * image.size[0] + x].a())
+                    .collect();
+                inked += row.iter().filter(|&&a| a > 25).count();
+                solid += row.iter().filter(|&&a| a >= 230).count();
+                rows.push(row);
+            }
+        }
+        (rows, solid as f32 / inked as f32)
+    }
+
+    /// The automatic hinter replaces a font's own instructions when asked to, and only then. On
+    /// Ubuntu Light, whose instructions leave upright stems between pixels, it snaps stems and the
+    /// x-height onto whole pixels, so more of each glyph is solid ink. (Hack's instructions are a
+    /// full hinting pass already: there it only draws differently.)
+    #[cfg(feature = "default_fonts")]
+    #[test]
+    fn the_automatic_hinter_replaces_the_font_instructions_only_when_chosen() {
+        use crate::text::HintingEngine;
+        let text = "Illuminated minimum, hm";
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            let (own, own_solid) =
+                glyph_rows_with(HintingEngine::FontInstructions, family.clone(), text);
+            let (default, _) = glyph_rows_with(HintingEngine::default(), family.clone(), text);
+            let (auto, auto_solid) =
+                glyph_rows_with(HintingEngine::Automatic, family.clone(), text);
+            assert_eq!(
+                own, default,
+                "{family:?}: the default keeps the font's own hinting"
+            );
+            assert_ne!(
+                own, auto,
+                "{family:?}: the automatic hinter draws differently"
+            );
+            if family == FontFamily::Proportional {
+                assert!(
+                    auto_solid > own_solid,
+                    "{auto_solid} of the ink solid with the automatic hinter, {own_solid} with the font's instructions"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_atlas_generation_moves_when_the_atlas_is_rebuilt_only() {
         let options = TextOptions::default();
