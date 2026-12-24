@@ -32,7 +32,9 @@ use crate::{
     ViewportOpenStage,
     native::{
         epi_integration::EpiIntegration,
-        winit_integration::{EventResult, PassMode, sleep_if_invisible_or_minimized},
+        winit_integration::{
+            EventResult, PassMode, apply_window_frame_of_pass, sleep_if_invisible_or_minimized,
+        },
     },
 };
 
@@ -1171,6 +1173,7 @@ impl WgpuWinitRunning<'_> {
                     true
                 }
             });
+            apply_window_frame_of_pass(&viewport_output, viewport_id, &mut viewport.frame);
             painter.set_viewport_frame(viewport_id, viewport.frame);
             let vsync_secs = painter.paint_and_update_textures(
                 viewport_id,
@@ -1514,8 +1517,10 @@ impl Viewport {
         {
             self.commanded_transparent = Some(transparent);
         }
-        // The last `WindowFrame` is the one in effect. Commands are applied after the pass is
-        // painted, so a frame that changes asks for a paint, which finishes it.
+        // The last `WindowFrame` is the one in effect. The pass that paints this window takes its
+        // own frame before painting (`apply_window_frame_of_pass`), so here it is already in effect; a
+        // frame sent from another viewport's pass arrives only here, after that pass was painted,
+        // and asks for a paint that finishes it.
         let frame = self.frame;
         for command in &self.deferred_commands {
             if let egui::ViewportCommand::WindowFrame(frame) = command {
@@ -1896,6 +1901,7 @@ fn render_immediate_viewport(
     }
 
     let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
+    apply_window_frame_of_pass(&viewport_output, ids.this, &mut viewport.frame);
     painter.set_viewport_frame(ids.this, viewport.frame);
     painter.paint_and_update_textures(
         ids.this,
